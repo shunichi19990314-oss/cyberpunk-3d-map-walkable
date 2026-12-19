@@ -2,11 +2,8 @@ import {
   AmbientLight,
   DirectionalLight,
   BoxGeometry,
-  BufferGeometry,
   CylinderGeometry,
   Group,
-  Line,
-  LineBasicMaterial,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -27,7 +24,6 @@ type DataSignal = {
   hitbox: Mesh
   scanned: boolean
 }
-type Trace = { line: Line<BufferGeometry, LineBasicMaterial>; expires: number }
 
 export type GameSnapshot = {
   sync: number
@@ -65,7 +61,6 @@ export class GameRuntime {
   private readonly camera: PerspectiveCamera
   private readonly plan: StreetPlan
   private readonly signals: DataSignal[] = []
-  private readonly traces: Trace[] = []
   private readonly keys = new Set<string>()
   private readonly raycaster = new Raycaster()
   private readonly car = new Group()
@@ -265,11 +260,6 @@ export class GameRuntime {
     this.disposeGroup(this.car)
     this.disposeGroup(this.beacon)
     this.clearSignals()
-    for (const trace of this.traces) {
-      this.scene.remove(trace.line)
-      trace.line.geometry.dispose()
-      trace.line.material.dispose()
-    }
   }
 
   private disposeGroup(group: Group) {
@@ -524,13 +514,6 @@ export class GameRuntime {
       }
     }
 
-    for (let i = this.traces.length - 1; i >= 0; i--) {
-      if (time < this.traces[i].expires) continue
-      const trace = this.traces.splice(i, 1)[0]
-      this.scene.remove(trace.line)
-      trace.line.geometry.dispose()
-      trace.line.material.dispose()
-    }
     if (time - this.lastHud > 100) this.publish(time)
     this.frame = requestAnimationFrame(this.tick)
   }
