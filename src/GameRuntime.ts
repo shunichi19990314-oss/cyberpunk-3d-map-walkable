@@ -108,6 +108,7 @@ export class GameRuntime {
     }
     this.shoot()
   }
+  private readonly onWindowBlur = () => this.keys.clear()
   private readonly onMouseMove = (event: MouseEvent) => {
     if (this.active && document.pointerLockElement === this.canvas && !this.driving) {
       this.controller.gameLook(event.movementX, event.movementY)
@@ -202,6 +203,7 @@ export class GameRuntime {
     this.setTarget(player.x - Math.sin(player.yaw) * 22, player.z - Math.cos(player.yaw) * 22)
     this.canvas.addEventListener('pointerdown', this.onPointerDown)
     document.addEventListener('mousemove', this.onMouseMove)
+    window.addEventListener('blur', this.onWindowBlur)
     this.publish(performance.now())
     this.frame = requestAnimationFrame(this.tick)
   }
@@ -274,6 +276,7 @@ export class GameRuntime {
     cancelAnimationFrame(this.frame)
     this.canvas.removeEventListener('pointerdown', this.onPointerDown)
     document.removeEventListener('mousemove', this.onMouseMove)
+    window.removeEventListener('blur', this.onWindowBlur)
     if (document.pointerLockElement === this.canvas) document.exitPointerLock()
     this.scene.remove(this.car, this.beacon, this.lighting)
     this.car.traverse((object) => {
@@ -592,7 +595,7 @@ export class GameRuntime {
     if (!player) return
     const targetDistance = Math.hypot(this.targetX - player.x, this.targetZ - player.z)
     const distance = this.mission === 1
-      ? Math.min(...this.enemies.filter((enemy) => enemy.alive).map((enemy) => Math.hypot(enemy.root.position.x - player.x, enemy.root.position.z - player.z)), 0)
+      ? Math.min(...this.enemies.filter((enemy) => enemy.alive).map((enemy) => Math.hypot(enemy.root.position.x - player.x, enemy.root.position.z - player.z)), Infinity)
       : targetDistance
     const districtIndex = neighborhood(player.x, player.z)
     const district = districts[districtIndex]?.name ?? 'Night City'
