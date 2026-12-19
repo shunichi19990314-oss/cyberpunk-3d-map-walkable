@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, MotionConfig } from 'motion/react'
+import { Gamepad2, Play, ShieldCheck, Sparkles } from 'lucide-react'
+import { GameRuntime, type GameSnapshot } from './GameRuntime'
+import { GameHud } from './GameHud'
 import {
   ChevronUp,
   CircleHelp,
@@ -153,6 +156,7 @@ export default function App() {
   const backdrop = useRef<HTMLDivElement>(null)
   const map = useRef<Controller | null>(null)
   const sound = useRef<(() => void) | null>(null)
+  const game = useRef<GameRuntime | null>(null)
   const [adapter, setAdapter] = useState<Adapter>()
   const [layout, setLayout] = useState<Projection>()
   const [options, setOptions] = useState<Options>({
@@ -170,6 +174,9 @@ export default function App() {
   const [focus, setFocus] = useState(false)
   const [position, setPosition] = useState<Location>()
   const [walking, setWalking] = useState(false)
+  const [gameStarted, setGameStarted] = useState(false)
+  const [gameSnapshot, setGameSnapshot] = useState<GameSnapshot>()
+  const [gameError, setGameError] = useState('')
 
   useEffect(() => {
     map.current = new Controller(
@@ -190,6 +197,7 @@ export default function App() {
     document.addEventListener('fullscreenchange', fullscreen)
     return () => {
       document.removeEventListener('fullscreenchange', fullscreen)
+      game.current?.dispose()
       map.current?.dispose()
       sound.current?.()
     }
@@ -239,6 +247,44 @@ export default function App() {
     setFocus(false)
   }
 
+  function startGame() {
+    if (!map.current || (adapter !== 'gpu' && adapter !== 'software')) return
+    setGameError('')
+    if (!map.current.enter(-1, -1)) {
+      setGameError('3Dシーンを初期化できませんでした。ページを再読み込みしてください。')
+      return
+    }
+    try {
+      map.current.setGameMode(true)
+      game.current = new GameRuntime(map.current, canvas.current!, setGameSnapshot)
+      setArea(-1)
+      setSpot(-1)
+      setPanel(null)
+      setWalking(true)
+      setGameStarted(true)
+    } catch (error) {
+      map.current.setGameMode(false)
+      map.current.leave()
+      setWalking(false)
+      setGameError(error instanceof Error ? error.message : 'ゲームを開始できませんでした。')
+    }
+  }
+
+  function exitGame() {
+    game.current?.dispose()
+    game.current = null
+    map.current?.setGameMode(false)
+    map.current?.leave()
+    setGameStarted(false)
+    setGameSnapshot(undefined)
+    setWalking(false)
+    setFocus(false)
+  }
+
+  function restartGame() {
+    game.current?.restart()
+  }
+
   async function fullscreen() {
     if (document.fullscreenElement) {
       await document.exitFullscreen()
@@ -275,6 +321,29 @@ export default function App() {
     const keyboard = (e: KeyboardEvent) => {
       if (help || e.altKey || e.ctrlKey || e.metaKey) return
       const controls = map.current!
+      if (game.current) {
+        const key = e.key.toLowerCase()
+        if (game.current.handleKeyDown(e)) {
+          e.preventDefault()
+          return
+        }
+        if (key === 'r') {
+          restartGame()
+          e.preventDefault()
+          return
+        }
+        if (key === 'escape') {
+          if (document.pointerLockElement) document.exitPointerLock()
+          else exitGame()
+          e.preventDefault()
+          return
+        }
+        if (key === 'm') {
+          exitGame()
+          e.preventDefault()
+          return
+        }
+      }
       if (walking) {
         const key = e.key.toLowerCase()
         if (walkKeys.has(key)) controls.step(key, true)
@@ -339,6 +408,10 @@ export default function App() {
     }
     const release = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase()
+      if (game.current?.handleKeyUp(e)) {
+        e.preventDefault()
+        return
+      }
       if (walking && walkKeys.has(key)) map.current?.step(key, false)
     }
     window.addEventListener('keydown', keyboard)
@@ -347,13 +420,13 @@ export default function App() {
       window.removeEventListener('keydown', keyboard)
       window.removeEventListener('keyup', release)
     }
-  }, [area, panel, help, focus, walking])
+  }, [area, panel, help, focus, walking, gameStarted])
 
   const top = layout?.top ?? false
   return (
     <MotionConfig reducedMotion="user">
       <main
-        className={`scene fixed inset-0 isolate h-dvh w-full overflow-clip select-none ${focus ? 'clear-view' : ''} ${walking ? 'on-foot' : ''}`}
+        className={`scene fixed inset-0 isolate h-dvh w-full overflow-clip select-none ${focus ? 'clear-view' : ''} ${walking ? 'on-foot' : ''} ${gameStarted ? 'game-mode' : ''}`}
       >
         <div className="absolute inset-0">
           <div ref={backdrop} className="backdrop" aria-hidden="true" />
@@ -383,6 +456,31 @@ export default function App() {
             </button>
           )}
         </div>
+
+        {!gameStarted && (
+          <section className="game-title-screen">
+            <div className="game-title-grid" />
+            <div className="game-title-card">
+              <div className="game-title-eyebrow"><span /> OPEN-WORLD ACTION EXPERIENCE <span /></div>
+              <div className="game-title-mark"><Gamepad2 size={22} /> NIGHT CITY / 2077</div>
+              <h1>Cyberpunk <i>—</i><br />Night City 3D</h1>
+              <p className="game-title-lead">ネオンに染まる街を歩き、敵と対峙し、車で駆け抜ける。</p>
+              <div className="game-feature-row">
+                <span><ShieldCheck size={15} /> 3D CITY EXPLORATION</span>
+                <span><Sparkles size={15} /> STORY MISSIONS</span>
+              </div>
+              <button className="game-start-button" onClick={startGame} disabled={!adapter || adapter === 'image'}>
+                <Play size={18} fill="currentColor" />
+                {adapter ? adapter === 'image' ? '3Dグラフィックを利用できません' : 'ゲームを開始' : '3Dシティを読み込み中…'}
+              </button>
+              {gameError && <p className="game-start-error">{gameError}</p>}
+              <div className="game-start-help">
+                <span>WASD 移動</span><span>マウス 視点</span><span>SPACE ジャンプ</span><span>E 車両</span>
+              </div>
+              <div className="game-title-footer">A NEON CITY. YOUR STORY. <span>BUILD 0.1.0</span></div>
+            </div>
+          </section>
+        )}
 
         <header className="top-bar">
           <button
@@ -425,6 +523,9 @@ export default function App() {
         </header>
 
         {walking && position && map.current && <WalkHud controls={map.current} position={position} leave={leave} />}
+        {gameStarted && gameSnapshot && (
+          <GameHud state={gameSnapshot} restart={restartGame} exit={exitGame} />
+        )}
         {!focus && !walking && (
           <>
             <aside className="map-tools" aria-label="視点の操作">
