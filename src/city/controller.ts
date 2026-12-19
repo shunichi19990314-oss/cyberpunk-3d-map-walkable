@@ -219,9 +219,13 @@ export class Controller {
     this.invalidate()
   }
 
+  stopGameMovement() {
+    this.person?.stop()
+    this.invalidate()
+  }
+
   setGamePose(x: number, z: number, yaw: number, eyeHeight = 1.78, jumpOffset = 0) {
     if (!this.person || !this.onFoot) return
-    this.person.stop()
     this.person.x = x
     this.person.z = z
     this.person.yaw = yaw
