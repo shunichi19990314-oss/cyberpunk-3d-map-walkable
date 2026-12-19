@@ -74,6 +74,7 @@ export class GameRuntime {
   private readonly raycaster = new Raycaster()
   private readonly car = new Group()
   private readonly beacon = new Group()
+  private readonly lighting = new Group()
   private readonly carBody: Mesh
   private readonly markerRing: Mesh
   private frame = 0
@@ -133,7 +134,8 @@ export class GameRuntime {
     const ambient = new AmbientLight(0xb8dfff, 1.7)
     const keyLight = new DirectionalLight(0xffffff, 1.9)
     keyLight.position.set(-35, 65, 24)
-    this.scene.add(ambient, keyLight)
+    this.lighting.add(ambient, keyLight)
+    this.scene.add(this.lighting)
 
     const player = controller.gamePlayer
     if (!player) throw new Error('プレイヤーを初期化できませんでした。')
@@ -276,10 +278,7 @@ export class GameRuntime {
     this.canvas.removeEventListener('pointerdown', this.onPointerDown)
     document.removeEventListener('mousemove', this.onMouseMove)
     if (document.pointerLockElement === this.canvas) document.exitPointerLock()
-    this.scene.remove(this.car, this.beacon)
-    this.scene.children
-      .filter((object) => object.type === 'AmbientLight' || object.type === 'DirectionalLight')
-      .forEach((object) => this.scene.remove(object))
+    this.scene.remove(this.car, this.beacon, this.lighting)
     this.car.traverse((object) => {
       const mesh = object as Mesh
       if (mesh.geometry) mesh.geometry.dispose()
