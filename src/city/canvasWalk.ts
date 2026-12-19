@@ -258,6 +258,7 @@ export function canvasWalk(canvas: HTMLCanvasElement, city: City, highways: High
   }
 
   return {
+    scene: undefined,
     render,
     setInterior(room: InteriorRoom | null) {
       activeRoom = room
