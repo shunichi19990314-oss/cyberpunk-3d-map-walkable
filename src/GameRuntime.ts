@@ -30,7 +30,7 @@ type Enemy = {
   alive: boolean
   nextAttack: number
 }
-type Trace = { line: Line; expires: number }
+type Trace = { line: Line<BufferGeometry, LineBasicMaterial>; expires: number }
 
 export type GameSnapshot = {
   hp: number
