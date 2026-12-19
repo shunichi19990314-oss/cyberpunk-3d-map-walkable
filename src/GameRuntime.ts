@@ -22,27 +22,25 @@ import type { StreetPlan } from './city/streets'
 import { districts } from './districts'
 import { neighborhood } from './city/frontage'
 
-type Enemy = {
+type DataSignal = {
   root: Group
   hitbox: Mesh
-  hp: number
-  alive: boolean
-  nextAttack: number
+  scanned: boolean
 }
 type Trace = { line: Line<BufferGeometry, LineBasicMaterial>; expires: number }
 
 export type GameSnapshot = {
-  hp: number
-  ammo: number
-  reserve: number
+  sync: number
+  scans: number
+  scansRequired: number
+  dataLeft: number
   mission: number
   missionTitle: string
   objective: string
   distance: number
-  kills: number
-  enemiesLeft: number
   driving: boolean
   carNearby: boolean
+  scanNearby: boolean
   speed: number
   toast: string
   x: number
@@ -51,23 +49,22 @@ export type GameSnapshot = {
   targetX: number
   targetZ: number
   district: string
-  gameOver: boolean
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 const missions = [
-  { title: 'ネオンの街を偵察', objective: 'ビーコンの場所まで歩いて街を確認する' },
-  { title: '路地の掃討', objective: '接近する敵NPCを2人倒す' },
-  { title: '逃走車両を確保', objective: '車に乗り、目的地まで55m以上走行する' },
-  { title: 'セーフハウスへ', objective: '最後の目的地マーカーに到達する' },
-  { title: 'ミッション完了', objective: 'Night Cityの探索を自由に続けられる' },
+  { title: 'ネオンの街を偵察', objective: '最初のビーコンまで歩いて街を確認する' },
+  { title: 'データ信号を回収', objective: '街に隠された2つのデータ信号をスキャンする' },
+  { title: '車両を確保', objective: '近くの車に乗り、55m以上ドライブする' },
+  { title: 'セーフハウスへ', objective: '次の目的地マーカーまで車で向かう' },
+  { title: 'ミッション完了', objective: 'ルート確保！ Night Cityの探索を自由に続けよう' },
 ]
 
 export class GameRuntime {
   private readonly scene: Scene
   private readonly camera: PerspectiveCamera
   private readonly plan: StreetPlan
-  private readonly enemies: Enemy[] = []
+  private readonly signals: DataSignal[] = []
   private readonly traces: Trace[] = []
   private readonly keys = new Set<string>()
   private readonly raycaster = new Raycaster()
@@ -77,11 +74,7 @@ export class GameRuntime {
   private frame = 0
   private lastFrame = 0
   private lastHud = 0
-  private lastShot = 0
-  private hp = 100
-  private ammo = 12
-  private reserve = 72
-  private kills = 0
+  private scans = 0
   private mission = 0
   private driving = false
   private carX = 0
@@ -93,9 +86,8 @@ export class GameRuntime {
   private targetZ = 0
   private jumpOffset = 0
   private jumpVelocity = 0
-  private toast = 'まずはビーコンまで歩いてみよう'
+  private toast = 'ビーコンの方向へ歩いてみよう'
   private toastUntil = performance.now() + 4800
-  private gameOver = false
   private active = true
   private readonly onPointerDown = (event: PointerEvent) => {
     if (!this.active || event.button !== 0 || this.driving) return
@@ -106,7 +98,7 @@ export class GameRuntime {
         // Drag-to-look remains available when pointer lock is unavailable.
       }
     }
-    this.shoot()
+    this.scan()
   }
   private readonly onWindowBlur = () => this.keys.clear()
   private readonly onMouseMove = (event: MouseEvent) => {
@@ -129,14 +121,12 @@ export class GameRuntime {
     this.scene = scene
     this.camera = camera
     this.plan = plan
+
     const ambient = new AmbientLight(0xb8dfff, 1.7)
     const keyLight = new DirectionalLight(0xffffff, 1.9)
     keyLight.position.set(-35, 65, 24)
     this.lighting.add(ambient, keyLight)
     this.scene.add(this.lighting)
-
-    const player = controller.gamePlayer
-    if (!player) throw new Error('プレイヤーを初期化できませんでした。')
 
     const bodyMaterial = new MeshStandardMaterial({
       color: 0x162d43,
@@ -192,6 +182,8 @@ export class GameRuntime {
     this.beacon.add(beaconStem, markerRing)
     this.scene.add(this.beacon)
 
+    const player = controller.gamePlayer
+    if (!player) throw new Error('プレイヤーを初期化できませんでした。')
     const rightX = Math.cos(player.yaw)
     const rightZ = -Math.sin(player.yaw)
     const vehicle = this.plan.nearest(player.x + rightX * 6, player.z + rightZ * 6, player.yaw)
@@ -208,10 +200,6 @@ export class GameRuntime {
     this.frame = requestAnimationFrame(this.tick)
   }
 
-  get isDriving() {
-    return this.driving
-  }
-
   handleKeyDown(event: KeyboardEvent) {
     const key = event.key.toLowerCase()
     if (key === 'e' && (this.driving || this.carDistance() < 7)) {
@@ -219,12 +207,12 @@ export class GameRuntime {
       else this.enterVehicle()
       return true
     }
-    if (event.code === 'Space' && !this.driving) {
-      if (!event.repeat) this.jump()
+    if (key === 'f' && !this.driving) {
+      this.scan()
       return true
     }
-    if (key === 'g' && !this.driving) {
-      this.reload()
+    if (event.code === 'Space' && !this.driving) {
+      if (!event.repeat) this.jump()
       return true
     }
     if (this.driving && ['w', 'a', 's', 'd', 'shift', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
@@ -242,30 +230,25 @@ export class GameRuntime {
   }
 
   restart() {
-    this.hp = 100
-    this.ammo = 12
-    this.reserve = 72
-    this.kills = 0
+    this.scans = 0
     this.mission = 0
     this.driving = false
     this.speed = 0
     this.drivenDistance = 0
     this.jumpOffset = 0
     this.jumpVelocity = 0
-    this.gameOver = false
     this.keys.clear()
-    for (const enemy of this.enemies) this.scene.remove(enemy.root)
-    this.enemies.length = 0
-    const p = this.controller.gamePlayer
-    if (p) {
-      this.carYaw = p.yaw
-      const point = this.plan.nearest(p.x + Math.cos(p.yaw) * 6, p.z - Math.sin(p.yaw) * 6, p.yaw)
+    this.clearSignals()
+    const player = this.controller.gamePlayer
+    if (player) {
+      this.carYaw = player.yaw
+      const point = this.plan.nearest(player.x + Math.cos(player.yaw) * 6, player.z - Math.sin(player.yaw) * 6, player.yaw)
       this.carX = point[0]
       this.carZ = point[1]
       this.placeCar()
       this.beacon.visible = true
-      this.setTarget(p.x - Math.sin(p.yaw) * 22, p.z - Math.cos(p.yaw) * 22)
-      this.controller.setGamePose(p.x, p.z, p.yaw, 1.78, 0)
+      this.setTarget(player.x - Math.sin(player.yaw) * 22, player.z - Math.cos(player.yaw) * 22)
+      this.controller.setGamePose(player.x, player.z, player.yaw, 1.78, 0)
     }
     this.say('ミッションを再開しました', 2600)
     this.publish(performance.now())
@@ -279,21 +262,9 @@ export class GameRuntime {
     window.removeEventListener('blur', this.onWindowBlur)
     if (document.pointerLockElement === this.canvas) document.exitPointerLock()
     this.scene.remove(this.car, this.beacon, this.lighting)
-    this.car.traverse((object) => {
-      const mesh = object as Mesh
-      if (mesh.geometry) mesh.geometry.dispose()
-      const material = mesh.material
-      if (Array.isArray(material)) material.forEach((item) => item.dispose())
-      else material?.dispose()
-    })
-    this.beacon.traverse((object) => {
-      const mesh = object as Mesh
-      if (mesh.geometry) mesh.geometry.dispose()
-      const material = mesh.material
-      if (Array.isArray(material)) material.forEach((item) => item.dispose())
-      else material?.dispose()
-    })
-    for (const enemy of this.enemies) this.scene.remove(enemy.root)
+    this.disposeGroup(this.car)
+    this.disposeGroup(this.beacon)
+    this.clearSignals()
     for (const trace of this.traces) {
       this.scene.remove(trace.line)
       trace.line.geometry.dispose()
@@ -301,60 +272,112 @@ export class GameRuntime {
     }
   }
 
+  private disposeGroup(group: Group) {
+    group.traverse((object) => {
+      const mesh = object as Mesh
+      if (mesh.geometry) mesh.geometry.dispose()
+      const material = mesh.material
+      if (Array.isArray(material)) material.forEach((item) => item.dispose())
+      else material?.dispose()
+    })
+  }
+
+  private clearSignals() {
+    for (const signal of this.signals) {
+      this.scene.remove(signal.root)
+      this.disposeGroup(signal.root)
+    }
+    this.signals.length = 0
+  }
+
   private jump() {
-    if (this.jumpOffset > 0.04 || this.gameOver) return
+    if (this.jumpOffset > 0.04) return
     this.jumpVelocity = 6.2
   }
 
-  private reload() {
-    if (this.ammo === 12 || this.reserve <= 0) return
-    const amount = Math.min(12 - this.ammo, this.reserve)
-    this.ammo += amount
-    this.reserve -= amount
-    this.say('リロード完了', 1500)
-  }
-
-  private shoot() {
-    const now = performance.now()
-    if (this.gameOver || this.mission < 1 || this.mission > 1 || this.driving || now - this.lastShot < 180) return
-    this.lastShot = now
-    if (this.ammo <= 0) {
-      this.say('弾薬切れ — Gキーでリロード', 1900)
-      return
-    }
-    this.ammo -= 1
+  private scan() {
+    if (this.mission !== 1 || this.driving) return
+    const available = this.signals.filter((signal) => !signal.scanned)
+    if (!available.length) return
     this.raycaster.setFromCamera(new Vector2(0, 0), this.camera)
-    const living = this.enemies.filter((enemy) => enemy.alive)
-    const hits = this.raycaster.intersectObjects(living.map((enemy) => enemy.hitbox), false)
-    const origin = this.camera.position.clone()
-    const direction = this.raycaster.ray.direction.clone()
-    let end = origin.clone().add(direction.multiplyScalar(78))
-    let hit = false
-    if (hits.length > 0 && hits[0].distance < 78) {
-      const target = living.find((enemy) => enemy.hitbox === hits[0].object)
-      end = hits[0].point.clone()
-      if (target) {
-        target.hp -= 1
-        hit = true
-        if (target.hp <= 0) {
-          target.alive = false
-          this.scene.remove(target.root)
-          this.kills += 1
-          this.say('敵を撃破！  ' + this.kills + ' / 2', 2300)
-          if (this.kills >= 2) this.advanceMission()
-        } else {
-          this.say('命中！ 敵HP ' + target.hp, 900)
-        }
+    const hits = this.raycaster.intersectObjects(available.map((signal) => signal.hitbox), false)
+    let selected = hits.length ? available.find((signal) => signal.hitbox === hits[0].object) : undefined
+    if (!selected) {
+      const player = this.controller.gamePlayer
+      if (player) {
+        selected = available
+          .map((signal) => ({
+            signal,
+            distance: Math.hypot(signal.root.position.x - player.x, signal.root.position.z - player.z),
+          }))
+          .filter((item) => item.distance < 4.8)
+          .sort((a, b) => a.distance - b.distance)[0]?.signal
       }
     }
-    const geometry = new BufferGeometry().setFromPoints([origin, end])
-    const line = new Line(
-      geometry,
-      new LineBasicMaterial({ color: hit ? 0x53f6ff : 0xffc46a, transparent: true, opacity: 0.9 }),
-    )
-    this.scene.add(line)
-    this.traces.push({ line, expires: now + 95 })
-    this.publish(now)
+    if (!selected) {
+      this.say('データ信号を画面中央に合わせるか、近づいてFキーでスキャン', 2200)
+      return
+    }
+    selected.scanned = true
+    selected.root.visible = false
+    this.scans += 1
+    this.say('データ信号を回収しました  ' + this.scans + ' / 2', 2300)
+    if (this.scans >= 2) {
+      this.advanceMission()
+    } else {
+      const next = available.find((signal) => !signal.scanned)
+      if (next) this.setTarget(next.root.position.x, next.root.position.z)
+    }
+    this.publish(performance.now())
+  }
+
+  private spawnSignals() {
+    const player = this.controller.gamePlayer
+    if (!player) return
+    this.clearSignals()
+    const forwardX = -Math.sin(player.yaw)
+    const forwardZ = -Math.cos(player.yaw)
+    const rightX = Math.cos(player.yaw)
+    const rightZ = -Math.sin(player.yaw)
+    const colors = [0x44eeff, 0xff62ba]
+    for (let i = 0; i < 2; i++) {
+      const spread = i === 0 ? -4 : 4
+      const point = this.plan.nearest(
+        player.x + forwardX * (13 + i * 5) + rightX * spread,
+        player.z + forwardZ * (13 + i * 5) + rightZ * spread,
+        player.yaw,
+      )
+      const root = new Group()
+      const crystalMaterial = new MeshStandardMaterial({
+        color: colors[i],
+        metalness: 0.42,
+        roughness: 0.2,
+        emissive: colors[i],
+        emissiveIntensity: 1.2,
+      })
+      const crystal = new Mesh(new BoxGeometry(0.72, 1.5, 0.72), crystalMaterial)
+      crystal.rotation.y = Math.PI / 4
+      crystal.position.y = 1.15
+      root.add(crystal)
+      const ring = new Mesh(
+        new TorusGeometry(1.05, 0.065, 8, 28),
+        new MeshBasicMaterial({ color: colors[i] }),
+      )
+      ring.rotation.x = Math.PI / 2
+      ring.position.y = 0.2
+      root.add(ring)
+      const hitbox = new Mesh(
+        new SphereGeometry(1.6, 12, 10),
+        new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.001, depthWrite: false }),
+      )
+      hitbox.position.y = 1.2
+      root.add(hitbox)
+      root.position.set(point[0], this.plan.deck(point[0], point[1]), point[1])
+      this.scene.add(root)
+      this.signals.push({ root, hitbox, scanned: false })
+    }
+    this.setTarget(this.signals[0].root.position.x, this.signals[0].root.position.z)
+    this.say('データ信号を2つ回収しよう。画面中央に合わせて左クリック、または近くでFキー', 4600)
   }
 
   private enterVehicle() {
@@ -398,66 +421,13 @@ export class GameRuntime {
     this.beacon.position.set(this.targetX, this.plan.deck(this.targetX, this.targetZ), this.targetZ)
   }
 
-  private spawnEnemies() {
-    const player = this.controller.gamePlayer
-    if (!player) return
-    const forwardX = -Math.sin(player.yaw)
-    const forwardZ = -Math.cos(player.yaw)
-    const rightX = Math.cos(player.yaw)
-    const rightZ = -Math.sin(player.yaw)
-    for (let i = 0; i < 2; i++) {
-      const spread = i === 0 ? -4 : 4
-      const point = this.plan.nearest(
-        player.x + forwardX * (15 + i * 3) + rightX * spread,
-        player.z + forwardZ * (15 + i * 3) + rightZ * spread,
-        player.yaw,
-      )
-      const root = new Group()
-      const armor = new MeshStandardMaterial({
-        color: i === 0 ? 0x67233c : 0x29314d,
-        metalness: 0.62,
-        roughness: 0.34,
-        emissive: 0x36091c,
-        emissiveIntensity: 0.5,
-      })
-      const glow = new MeshBasicMaterial({ color: 0xff466f })
-      const body = new Mesh(new CylinderGeometry(0.34, 0.48, 1.12, 7), armor)
-      body.position.y = 0.97
-      root.add(body)
-      const head = new Mesh(new SphereGeometry(0.3, 12, 8), armor)
-      head.position.y = 1.78
-      root.add(head)
-      for (const x of [-0.14, 0.14]) {
-        const eye = new Mesh(new BoxGeometry(0.095, 0.055, 0.04), glow)
-        eye.position.set(x, 1.82, -0.26)
-        root.add(eye)
-      }
-      for (const x of [-0.46, 0.46]) {
-        const arm = new Mesh(new BoxGeometry(0.2, 0.78, 0.23), armor)
-        arm.position.set(x, 1.05, -0.02)
-        arm.rotation.z = x < 0 ? -0.1 : 0.1
-        root.add(arm)
-      }
-      const hitbox = new Mesh(
-        new SphereGeometry(0.8, 10, 8),
-        new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.001, depthWrite: false }),
-      )
-      hitbox.position.y = 1.15
-      root.add(hitbox)
-      root.position.set(point[0], this.plan.deck(point[0], point[1]), point[1])
-      this.scene.add(root)
-      this.enemies.push({ root, hitbox, hp: 3, alive: true, nextAttack: performance.now() + 4800 })
-    }
-    this.say('警告：敵対者を検知。射撃で応戦しよう', 4200)
-  }
-
   private advanceMission() {
     const player = this.controller.gamePlayer
     if (!player) return
     this.mission = Math.min(4, this.mission + 1)
     if (this.mission === 1) {
       this.beacon.visible = false
-      this.say('敵対者を検知。射撃で応戦しよう', 3200)
+      this.spawnSignals()
     } else if (this.mission === 2) {
       const rightX = Math.cos(player.yaw)
       const rightZ = -Math.sin(player.yaw)
@@ -469,7 +439,7 @@ export class GameRuntime {
       this.drivenDistance = 0
       this.beacon.visible = true
       this.setTarget(this.carX, this.carZ)
-      this.say('新しい目的：近くの車両を確保しよう', 3400)
+      this.say('データ回収完了。近くの車両を確保しよう', 3400)
     } else if (this.mission === 3) {
       const forwardX = -Math.sin(player.yaw)
       const forwardZ = -Math.cos(player.yaw)
@@ -514,42 +484,10 @@ export class GameRuntime {
     if (this.mission === 2 && this.drivenDistance >= 55) this.advanceMission()
   }
 
-  private updateEnemies(dt: number, now: number, playerX: number, playerZ: number) {
-    if (this.mission !== 1 || this.gameOver) return
-    for (const enemy of this.enemies) {
-      if (!enemy.alive) continue
-      const dx = playerX - enemy.root.position.x
-      const dz = playerZ - enemy.root.position.z
-      const distance = Math.hypot(dx, dz)
-      if (distance > 1.65) {
-        const pace = 1.25 * dt
-        const nx = dx / Math.max(distance, 0.001)
-        const nz = dz / Math.max(distance, 0.001)
-        const point = this.plan.move(enemy.root.position.x, enemy.root.position.z, nx * pace, nz * pace)
-        enemy.root.position.x = point[0]
-        enemy.root.position.z = point[1]
-        enemy.root.position.y = this.plan.deck(point[0], point[1])
-      }
-      enemy.root.rotation.y = Math.atan2(-dx, -dz)
-      if (distance < 2.35 && now >= enemy.nextAttack) {
-        enemy.nextAttack = now + 1450
-        this.hp = Math.max(0, this.hp - 8)
-        this.say('攻撃を受けた！ HP ' + this.hp, 1500)
-        if (this.hp <= 0) {
-          this.gameOver = true
-          this.keys.clear()
-          this.say('ダウン — 再挑戦してミッションを続けよう', 60000)
-        }
-      }
-    }
-  }
-
   private updateMission(playerX: number, playerZ: number) {
-    if (this.gameOver) return
     const distance = Math.hypot(this.targetX - playerX, this.targetZ - playerZ)
     if (this.mission === 0 && distance < 5) {
       this.advanceMission()
-      this.spawnEnemies()
     } else if (this.mission === 3 && distance < 7) {
       this.advanceMission()
     }
@@ -560,7 +498,7 @@ export class GameRuntime {
     const dt = this.lastFrame ? clamp((time - this.lastFrame) / 1000, 0, 0.05) : 0
     this.lastFrame = time
 
-    if (this.driving && !this.gameOver) {
+    if (this.driving) {
       this.updateDriving(dt)
       const driver = this.controller.gamePlayer
       if (driver && this.mission === 3) this.updateMission(driver.x, driver.z)
@@ -575,8 +513,15 @@ export class GameRuntime {
         }
         this.controller.setGamePose(player.x, player.z, player.yaw, 1.78, this.jumpOffset)
       }
-      if (player) this.updateEnemies(dt, time, player.x, player.z)
       if (player) this.updateMission(player.x, player.z)
+    }
+
+    this.beacon.rotation.y += dt * 0.45
+    for (const signal of this.signals) {
+      if (!signal.scanned) {
+        signal.root.rotation.y += dt * 0.65
+        signal.root.position.y = this.plan.deck(signal.root.position.x, signal.root.position.z) + 0.12 * Math.sin(time / 310 + signal.root.position.x)
+      }
     }
 
     for (let i = this.traces.length - 1; i >= 0; i--) {
@@ -594,24 +539,24 @@ export class GameRuntime {
     const player = this.controller.gamePlayer
     if (!player) return
     const targetDistance = Math.hypot(this.targetX - player.x, this.targetZ - player.z)
-    const distance = this.mission === 1
-      ? Math.min(...this.enemies.filter((enemy) => enemy.alive).map((enemy) => Math.hypot(enemy.root.position.x - player.x, enemy.root.position.z - player.z)), Infinity)
-      : targetDistance
+    const nextSignal = this.signals
+      .filter((signal) => !signal.scanned)
+      .map((signal) => Math.hypot(signal.root.position.x - player.x, signal.root.position.z - player.z))
+    const distance = this.mission === 1 && nextSignal.length ? Math.min(...nextSignal) : targetDistance
     const districtIndex = neighborhood(player.x, player.z)
     const district = districts[districtIndex]?.name ?? 'Night City'
-    const remaining = this.enemies.filter((enemy) => enemy.alive).length
     this.onUpdate({
-      hp: this.hp,
-      ammo: this.ammo,
-      reserve: this.reserve,
+      sync: 100,
+      scans: this.scans,
+      scansRequired: 2,
+      dataLeft: this.signals.filter((signal) => !signal.scanned).length,
       mission: this.mission + 1,
       missionTitle: missions[this.mission].title,
       objective: missions[this.mission].objective,
       distance: Math.round(distance),
-      kills: this.kills,
-      enemiesLeft: remaining,
       driving: this.driving,
       carNearby: !this.driving && this.carDistance() < 7,
+      scanNearby: !this.driving && this.mission === 1 && nextSignal.some((value) => value < 4.8),
       speed: Math.round(Math.abs(this.speed) * 3.6),
       toast: now < this.toastUntil ? this.toast : '',
       x: player.x,
@@ -620,7 +565,6 @@ export class GameRuntime {
       targetX: this.targetX,
       targetZ: this.targetZ,
       district,
-      gameOver: this.gameOver,
     })
     this.lastHud = now
   }
