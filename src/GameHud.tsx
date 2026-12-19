@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { Crosshair, Heart, MapPin, CarFront, Zap, RotateCcw, X } from 'lucide-react'
+import { Crosshair, Heart, MapPin, CarFront, RotateCcw, X } from 'lucide-react'
 import type { GameSnapshot } from './GameRuntime'
 
 function MiniMap({ state }: { state: GameSnapshot }) {
