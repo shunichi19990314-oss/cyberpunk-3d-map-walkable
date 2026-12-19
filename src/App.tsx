@@ -475,7 +475,7 @@ export default function App() {
               </button>
               {gameError && <p className="game-start-error">{gameError}</p>}
               <div className="game-start-help">
-                <span>WASD 移動</span><span>マウス 視点</span><span>SPACE ジャンプ</span><span>E 車両</span>
+                <span>WASD 移動</span><span>マウス 視点</span><span>SPACE ジャンプ</span><span>F スキャン</span><span>E 車両</span>
               </div>
               <div className="game-title-footer">A NEON CITY. YOUR STORY. <span>BUILD 0.1.0</span></div>
             </div>
@@ -524,7 +524,7 @@ export default function App() {
 
         {walking && position && map.current && <WalkHud controls={map.current} position={position} leave={leave} />}
         {gameStarted && gameSnapshot && (
-          <GameHud state={gameSnapshot} restart={restartGame} exit={exitGame} />
+          <GameHud state={gameSnapshot} exit={exitGame} />
         )}
         {!focus && !walking && (
           <>
