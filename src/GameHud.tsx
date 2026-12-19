@@ -115,7 +115,7 @@ export function GameHud({
 
       <div className="game-controls">
         <span><kbd>WASD</kbd> 移動</span><span><kbd>SHIFT</kbd> ダッシュ</span><span><kbd>SPACE</kbd> ジャンプ</span>
-        <span><kbd>マウス</kbd> 視点</span><span><kbd>左クリック</kbd> 射撃</span><span><kbd>E</kbd> 車両</span>
+        <span><kbd>マウス</kbd> 視点</span><span><kbd>左クリック</kbd> 射撃</span><span><kbd>G</kbd> リロード</span><span><kbd>E</kbd> 車両</span><span><kbd>ESC</kbd> マップへ</span>
       </div>
       <button className="game-exit" onClick={exit}><X size={15} /> マップへ戻る</button>
     </div>
