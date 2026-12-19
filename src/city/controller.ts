@@ -1,4 +1,4 @@
-import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
+import { MathUtils, PerspectiveCamera, Vector3, type Scene } from 'three'
 import { districts } from '../districts'
 import { createRenderer, type CityRenderer, type Effects } from './renderer'
 import { focal, fov, look, overview, type View } from './view'
@@ -48,6 +48,8 @@ export class Controller {
   private dragging = false
   private person?: Walker
   private onFoot = false
+  private gameActive = false
+  private gameEyeOffset = 0
   private resume = false
   private activeDoor?: Door
   private activeRoom: InteriorRoom | null = null
@@ -104,7 +106,7 @@ export class Controller {
     canvas.addEventListener(
       'click',
       (e) => {
-        if (!this.onFoot || this.dragging || !this.person) return
+        if (!this.onFoot || this.gameActive || this.dragging || !this.person) return
         this.person.walkTo(this.camera, (2 * e.clientX) / this.width - 1, 1 - (2 * e.clientY) / this.height)
         this.invalidate()
       },
@@ -198,6 +200,41 @@ export class Controller {
     return this.renderer?.streets
   }
 
+  get gameScene(): Scene | undefined {
+    return this.renderer?.scene
+  }
+
+  get gameCamera() {
+    return this.camera
+  }
+
+  get gamePlayer() {
+    if (!this.person || !this.onFoot) return null
+    return { x: this.person.x, z: this.person.z, yaw: this.person.yaw }
+  }
+
+  setGameMode(active: boolean) {
+    this.gameActive = active
+    if (!active) this.gameEyeOffset = 0
+    this.invalidate()
+  }
+
+  setGamePose(x: number, z: number, yaw: number, eyeHeight = 1.78, jumpOffset = 0) {
+    if (!this.person || !this.onFoot) return
+    this.person.stop()
+    this.person.x = x
+    this.person.z = z
+    this.person.yaw = yaw
+    this.gameEyeOffset = eyeHeight - 1.78 + jumpOffset
+    this.invalidate()
+  }
+
+  gameLook(dx: number, dy: number) {
+    if (!this.person || !this.onFoot || !this.gameActive) return
+    this.person.turn(dx, dy, 0.0026)
+    this.invalidate()
+  }
+
   enter(area: number, spot: number, resume = false) {
     if (!this.renderer) return false
     const restore = this.person && (resume || (area < 0 && this.resume))
@@ -215,6 +252,7 @@ export class Controller {
     this.pointers.clear()
     this.dragging = false
     this.onFoot = true
+    this.gameEyeOffset = 0
     if (!this.person.room) this.renderer.details.update(this.person.x, this.person.z)
     this.person.look(this.camera)
     this.position()
@@ -697,6 +735,7 @@ export class Controller {
         if (walker) {
           if (!walker.room) this.renderer?.details.update(walker.x, walker.z)
           walker.look(this.camera)
+          this.camera.position.y += this.gameEyeOffset
           this.position()
         } else this.layout(range)
       }
