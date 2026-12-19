@@ -352,6 +352,7 @@ export class GameRuntime {
     const player = this.controller.gamePlayer
     if (!player || this.carDistance() >= 7) return
     this.driving = true
+    this.controller.stopGameMovement()
     this.keys.clear()
     this.speed = 0
     this.carYaw = player.yaw
@@ -361,6 +362,7 @@ export class GameRuntime {
 
   private exitVehicle() {
     this.driving = false
+    this.controller.stopGameMovement()
     this.keys.clear()
     this.speed = 0
     const rightX = Math.cos(this.carYaw)
