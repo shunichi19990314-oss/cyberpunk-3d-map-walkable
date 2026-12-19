@@ -2,17 +2,17 @@
 
 **Live demo:** https://cyberpunk-3d-map-walkable.onrender.com
 
-A first-person open-world action prototype built on the existing NEO TOKYO / Night City-inspired React + Three.js city. It preserves the procedural city, six districts, named landmarks, interiors, pedestrian actors, traffic, and original walking system, then adds a gameplay layer with missions, combat encounters, a drivable vehicle, and a minimap HUD.
+A first-person open-world exploration prototype built on the existing NEO TOKYO / Night City-inspired React + Three.js city. It preserves the procedural city, six districts, named landmarks, interiors, pedestrian actors, traffic, and original walking system, then adds a title screen, missions, data-signal scanning, a drivable vehicle, and an in-game minimap HUD.
 
 ![NEO TOKYO](src/assets/city.webp)
 
 ## Gameplay
 
 - **First-person exploration** — WASD movement, mouse look, sprint, and jump.
+- **Signal scanning** — reach the beacon, locate two glowing data signals, aim at them and left-click or press F nearby to scan and collect them.
 - **Vehicle driving** — approach the highlighted car and press E to enter; drive with WASD and press E to exit. Shift boosts.
-- **Combat encounter** — enemies only appear after the initial exploration objective. They approach the player and reduce HP at close range. Aim with the mouse and left-click to shoot; three hits defeat an enemy.
-- **Mission sequence** — reach the nearby beacon, defeat two enemies, secure the nearby vehicle and drive at least 55 metres, then reach the next waypoint.
-- **HUD** — health, ammunition, reload prompt, district, objective distance, enemy count, minimap, and vehicle speed.
+- **Mission sequence** — explore the nearby street, collect two data signals, secure the vehicle and drive at least 55 metres, then reach the next waypoint.
+- **HUD** — network sync, scan progress, district, objective distance, minimap, vehicle prompt, and speed.
 
 ## Controls
 
@@ -22,9 +22,9 @@ A first-person open-world action prototype built on the existing NEO TOKYO / Nig
 | Mouse | Look around |
 | Shift | Sprint / vehicle boost |
 | Space | Jump |
-| Left click | Fire during the combat mission |
+| Left click / F | Scan a data signal |
 | E | Enter / exit the highlighted vehicle |
-| G | Reload |
+| R | Restart the mission |
 | Esc | Release mouse capture; press again to leave the game |
 | M | Return to the city map |
 
