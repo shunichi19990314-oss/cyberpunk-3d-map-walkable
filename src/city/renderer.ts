@@ -394,6 +394,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, signal: AbortSig
   }
 
   return {
+    scene,
     render,
     setInterior,
     details,
