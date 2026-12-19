@@ -1728,14 +1728,14 @@ dialog::backdrop {
 .game-brand small { margin-left: auto; color: #7194a4; font-size: 8px; }
 .game-district { margin-top: 8px; color: #b5cad5; font-size: 11px; }
 .game-hp { margin-top: 15px; }
-.game-stat-label { display: flex; align-items: center; gap: 7px; color: #ff789d; font-size: 10px; letter-spacing: .1em; }
+.game-stat-label { display: flex; align-items: center; gap: 7px; color: #5eeaf1; font-size: 10px; letter-spacing: .1em; }
 .game-stat-label b { margin-left: auto; color: #f1fbff; font-size: 11px; }
 .game-meter { overflow: hidden; height: 5px; margin-top: 7px; background: #243744; }
 .game-meter i { display: block; height: 100%; background: linear-gradient(90deg,#ff4f8b,#ffb45f); transition: width .2s ease; }
-.game-ammo { display: flex; align-items: center; gap: 7px; margin-top: 13px; color: #5deaff; font-size: 10px; }
-.game-ammo b { color: #fff; font-size: 17px; }
-.game-ammo span { color: #9bb4c0; }
-.game-ammo small { margin-left: auto; color: #7894a4; font-size: 9px; }
+.game-data { display: flex; align-items: center; gap: 7px; margin-top: 13px; color: #5deaff; font-size: 10px; }
+.game-data b { color: #fff; font-size: 17px; }
+.game-data span { color: #9bb4c0; }
+.game-data small { margin-left: auto; color: #7894a4; font-size: 9px; }
 .game-mission { position: absolute; top: 20px; left: 50%; width: min(385px, calc(100vw - 500px)); min-width: 240px; padding: 13px 17px; transform: translateX(-50%); }
 .game-kicker { display: flex; justify-content: space-between; color: #61dfea; font-size: 9px; letter-spacing: .14em; }
 .game-kicker span { color: #f45aa9; }
