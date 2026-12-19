@@ -1,4 +1,6 @@
 import {
+  AmbientLight,
+  DirectionalLight,
   BoxGeometry,
   BufferGeometry,
   CylinderGeometry,
@@ -128,6 +130,10 @@ export class GameRuntime {
     this.scene = scene
     this.camera = camera
     this.plan = plan
+    const ambient = new AmbientLight(0xb8dfff, 1.7)
+    const keyLight = new DirectionalLight(0xffffff, 1.9)
+    keyLight.position.set(-35, 65, 24)
+    this.scene.add(ambient, keyLight)
 
     const player = controller.gamePlayer
     if (!player) throw new Error('プレイヤーを初期化できませんでした。')
@@ -256,6 +262,7 @@ export class GameRuntime {
       this.carX = point[0]
       this.carZ = point[1]
       this.placeCar()
+      this.beacon.visible = true
       this.setTarget(p.x - Math.sin(p.yaw) * 22, p.z - Math.cos(p.yaw) * 22)
       this.controller.setGamePose(p.x, p.z, p.yaw, 1.78, 0)
     }
@@ -270,6 +277,9 @@ export class GameRuntime {
     document.removeEventListener('mousemove', this.onMouseMove)
     if (document.pointerLockElement === this.canvas) document.exitPointerLock()
     this.scene.remove(this.car, this.beacon)
+    this.scene.children
+      .filter((object) => object.type === 'AmbientLight' || object.type === 'DirectionalLight')
+      .forEach((object) => this.scene.remove(object))
     this.car.traverse((object) => {
       const mesh = object as Mesh
       if (mesh.geometry) mesh.geometry.dispose()
@@ -446,7 +456,10 @@ export class GameRuntime {
     const player = this.controller.gamePlayer
     if (!player) return
     this.mission = Math.min(4, this.mission + 1)
-    if (this.mission === 2) {
+    if (this.mission === 1) {
+      this.beacon.visible = false
+      this.say('敵対者を検知。射撃で応戦しよう', 3200)
+    } else if (this.mission === 2) {
       const rightX = Math.cos(player.yaw)
       const rightZ = -Math.sin(player.yaw)
       const point = this.plan.nearest(player.x + rightX * 5, player.z + rightZ * 5, player.yaw)
@@ -455,10 +468,13 @@ export class GameRuntime {
       this.carYaw = player.yaw
       this.placeCar()
       this.drivenDistance = 0
+      this.beacon.visible = true
+      this.setTarget(this.carX, this.carZ)
       this.say('新しい目的：近くの車両を確保しよう', 3400)
-    } else if (this.mission === 2 + 1) {
+    } else if (this.mission === 3) {
       const forwardX = -Math.sin(player.yaw)
       const forwardZ = -Math.cos(player.yaw)
+      this.beacon.visible = true
       this.setTarget(player.x + forwardX * 28, player.z + forwardZ * 28)
       this.say('次の目的地が更新されました', 2600)
     } else {
@@ -466,6 +482,7 @@ export class GameRuntime {
       this.targetX = player.x
       this.targetZ = player.z
       this.beacon.position.set(player.x, this.plan.deck(player.x, player.z), player.z)
+      this.beacon.visible = false
     }
   }
 
@@ -546,6 +563,8 @@ export class GameRuntime {
 
     if (this.driving && !this.gameOver) {
       this.updateDriving(dt)
+      const driver = this.controller.gamePlayer
+      if (driver && this.mission === 3) this.updateMission(driver.x, driver.z)
     } else {
       const player = this.controller.gamePlayer
       if (player && this.jumpVelocity !== 0) {
