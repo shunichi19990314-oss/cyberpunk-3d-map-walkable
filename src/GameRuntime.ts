@@ -14,7 +14,6 @@ import {
   SphereGeometry,
   TorusGeometry,
   Vector2,
-  Vector3,
   type PerspectiveCamera,
   type Scene,
 } from 'three'
@@ -75,8 +74,6 @@ export class GameRuntime {
   private readonly car = new Group()
   private readonly beacon = new Group()
   private readonly lighting = new Group()
-  private readonly carBody: Mesh
-  private readonly markerRing: Mesh
   private frame = 0
   private lastFrame = 0
   private lastHud = 0
@@ -156,9 +153,9 @@ export class GameRuntime {
     })
     const lightMaterial = new MeshBasicMaterial({ color: 0x36f4ff })
     const tireMaterial = new MeshStandardMaterial({ color: 0x080d15, roughness: 0.9 })
-    this.carBody = new Mesh(new BoxGeometry(2.25, 0.72, 4.35), bodyMaterial)
-    this.carBody.position.y = 0.76
-    this.car.add(this.carBody)
+    const carBody = new Mesh(new BoxGeometry(2.25, 0.72, 4.35), bodyMaterial)
+    carBody.position.y = 0.76
+    this.car.add(carBody)
     const cabin = new Mesh(new BoxGeometry(1.68, 0.74, 2.05), glassMaterial)
     cabin.position.set(0, 1.42, -0.25)
     this.car.add(cabin)
@@ -185,13 +182,13 @@ export class GameRuntime {
       new MeshBasicMaterial({ color: 0x36f4ff, transparent: true, opacity: 0.48 }),
     )
     beaconStem.position.y = 3.5
-    this.markerRing = new Mesh(
+    const markerRing = new Mesh(
       new TorusGeometry(2.25, 0.12, 8, 32),
       new MeshBasicMaterial({ color: 0xffed42 }),
     )
-    this.markerRing.rotation.x = Math.PI / 2
-    this.markerRing.position.y = 0.25
-    this.beacon.add(beaconStem, this.markerRing)
+    markerRing.rotation.x = Math.PI / 2
+    markerRing.position.y = 0.25
+    this.beacon.add(beaconStem, markerRing)
     this.scene.add(this.beacon)
 
     const rightX = Math.cos(player.yaw)
@@ -530,7 +527,7 @@ export class GameRuntime {
         enemy.root.position.z = point[1]
         enemy.root.position.y = this.plan.deck(point[0], point[1])
       }
-      enemy.root.rotation.y = Math.atan2(dx, dz)
+      enemy.root.rotation.y = Math.atan2(-dx, -dz)
       if (distance < 2.35 && now >= enemy.nextAttack) {
         enemy.nextAttack = now + 1450
         this.hp = Math.max(0, this.hp - 8)
@@ -593,7 +590,10 @@ export class GameRuntime {
   private publish(now: number) {
     const player = this.controller.gamePlayer
     if (!player) return
-    const distance = Math.hypot(this.targetX - player.x, this.targetZ - player.z)
+    const targetDistance = Math.hypot(this.targetX - player.x, this.targetZ - player.z)
+    const distance = this.mission === 1
+      ? Math.min(...this.enemies.filter((enemy) => enemy.alive).map((enemy) => Math.hypot(enemy.root.position.x - player.x, enemy.root.position.z - player.z)), 0)
+      : targetDistance
     const districtIndex = neighborhood(player.x, player.z)
     const district = districts[districtIndex]?.name ?? 'Night City'
     const remaining = this.enemies.filter((enemy) => enemy.alive).length
